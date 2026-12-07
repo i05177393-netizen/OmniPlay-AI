@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -42,9 +43,10 @@ private val AiCard = Color(0xFF181822)
 private val AiPink = Color(0xFFFA2D48)
 private val AiPurple = Color(0xFF7C4DFF)
 
-private const val PREFS_NAME = "omniplay_prefs"
-private const val KEY_API = "api_key"
-private const val KEY_PROVIDER = "api_provider" // "gemini" or "groq"
+const val PREFS_NAME = "omniplay_prefs"
+const val KEY_API = "api_key"
+const val KEY_PROVIDER = "api_provider"
+const val KEY_MUSIC_SOURCE = "music_source_mode" // "merged", "apple", "youtube"
 
 data class ChatMsg(val text: String, val isUser: Boolean)
 
@@ -148,7 +150,6 @@ fun AiScreen(onOpenSettings: () -> Unit) {
             }
         }
 
-        // Quick prompt chips
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier
@@ -249,6 +250,7 @@ fun SettingsScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
+    var musicSource by remember { mutableStateOf(prefs.getString(KEY_MUSIC_SOURCE, "merged") ?: "merged") }
     var provider by remember { mutableStateOf(prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini") }
     var apiKey by remember { mutableStateOf(prefs.getString(KEY_API, "") ?: "") }
     var savedBanner by remember { mutableStateOf(false) }
@@ -259,11 +261,58 @@ fun SettingsScreen() {
             .background(
                 Brush.verticalGradient(listOf(AiPink.copy(alpha = 0.16f), AiBg, AiBg))
             )
+            .verticalScroll(rememberScrollState())
             .padding(18.dp)
     ) {
         Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
 
+        // Music Source Mode Selector (Merged vs Separate)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(AiCard)
+                .padding(18.dp)
+        ) {
+            Text("Music Mode (Merged / Separate)", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Merged mein sab ek hi player mein mix hoke chalega. Separate karne ke liye Apple ya YouTube chunein.",
+                color = Color(0xFFA0A0B2),
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                val options = listOf(
+                    "merged" to "Merged",
+                    "apple" to "Apple Only",
+                    "youtube" to "YT Only"
+                )
+                options.forEach { (id, label) ->
+                    val selected = musicSource == id
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) AiPink else Color(0xFF262634))
+                            .clickable {
+                                musicSource = id
+                                prefs.edit().putString(KEY_MUSIC_SOURCE, id).apply()
+                            }
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // AI Provider Settings
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,7 +378,7 @@ fun SettingsScreen() {
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Save Settings", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Save AI Settings", color = Color.White, fontWeight = FontWeight.Bold)
             }
 
             if (savedBanner) {
@@ -340,24 +389,6 @@ fun SettingsScreen() {
                     Text("Settings save ho gayi! Ab AI tab use karein.", color = Color(0xFF4CAF50), fontSize = 12.sp)
                 }
             }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(AiCard)
-                .padding(18.dp)
-        ) {
-            Text("OmniPlay AI • v1.0", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "100% Open-Source • Built on Phone via GitHub Actions\nMusic + Live Radio + YT & Apple Hub + AI Chat",
-                color = Color(0xFFA0A0B2),
-                fontSize = 12.sp,
-                lineHeight = 18.sp
-            )
         }
     }
 }
