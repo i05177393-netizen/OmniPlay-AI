@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.OmniPlayAI" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0A0A0F</item>
+        <item name="android:navigationBarColor">#0A0A0F</item>
+    </style>
+</resources>
