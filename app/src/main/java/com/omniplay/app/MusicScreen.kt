@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -55,6 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -63,6 +66,28 @@ import java.util.Locale
 private val MusicBg = Color(0xFF0A0A0F)
 private val MusicCard = Color(0xFF181822)
 private val MusicPink = Color(0xFFFA2D48)
+
+private val BLOCKED_AD_DOMAINS = listOf(
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "adservice.google.com",
+    "taboola.com",
+    "outbrain.com",
+    "adnxs.com",
+    "scorecardresearch.com",
+    "amazon-adsystem.com",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "criteo.com"
+)
+
+private fun isBlockedAdHost(host: String): Boolean {
+    if (host.isEmpty()) return false
+    return BLOCKED_AD_DOMAINS.any { domain ->
+        host == domain || host.endsWith(".$domain")
+    }
+}
 
 data class SongItem(
     val id: String,
@@ -89,6 +114,9 @@ fun MusicScreen() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun YouTubeMusicPlayer() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    val shieldOn = prefs.getBoolean(KEY_AD_BLOCKER, true)
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     Column(
@@ -96,7 +124,6 @@ private fun YouTubeMusicPlayer() {
             .fillMaxSize()
             .background(MusicBg)
     ) {
-        // Compact header (sirf Back aur Reload, koi double search bar nahi)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -104,7 +131,23 @@ private fun YouTubeMusicPlayer() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("OmniPlay Music", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("OmniPlay Music", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (shieldOn) Color(0xFF1B5E20) else Color(0xFF2B2B3A))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = if (shieldOn) "Shield ON" else "Shield OFF",
+                        color = if (shieldOn) Color(0xFF81C784) else Color.Gray,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
             Row {
                 IconButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -122,7 +165,24 @@ private fun YouTubeMusicPlayer() {
                     settings.domStorageEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                    webViewClient = WebViewClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?
+                        ): WebResourceResponse? {
+                            if (prefs.getBoolean(KEY_AD_BLOCKER, true)) {
+                                val host = request?.url?.host?.lowercase(Locale.US) ?: ""
+                                if (isBlockedAdHost(host)) {
+                                    return WebResourceResponse(
+                                        "text/plain",
+                                        "utf-8",
+                                        ByteArrayInputStream(ByteArray(0))
+                                    )
+                                }
+                            }
+                            return super.shouldInterceptRequest(view, request)
+                        }
+                    }
                     webChromeClient = WebChromeClient()
                     loadUrl("https://music.youtube.com")
                     webView = this
@@ -366,176 +426,3 @@ private fun OfflineAndRadioPlayer() {
                 ) {
                     IconButton(onClick = { isShuffle = !isShuffle }) {
                         Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (isShuffle) MusicPink else Color.Gray)
-                    }
-                    IconButton(onClick = { playPrev() }) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.Black,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    IconButton(onClick = { playNext() }) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(30.dp))
-                    }
-                    IconButton(onClick = { isRepeat = !isRepeat }) {
-                        Icon(Icons.Rounded.Repeat, contentDescription = "Repeat", tint = if (isRepeat) MusicPink else Color.Gray)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MusicPink)
-            }
-        } else if (songs.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Koi track nahi mila—search karein ya Phone Songs allow karein.", color = Color.Gray, fontSize = 14.sp)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(songs) { _, song ->
-                    val active = currentSong?.id == song.id
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (active) MusicPink.copy(alpha = 0.16f) else MusicCard)
-                            .clickable { playSong(song) }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) MusicPink else Color(0xFF262634)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (song.isLive) Icons.Rounded.Radio else Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                color = if (active) MusicPink else Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = song.artist,
-                                color = Color(0xFF9E9EB0),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = if (song.isLive) "LIVE" else formatDuration(song.duration),
-                            color = if (song.isLive) MusicPink else Color(0xFF8E8EA0),
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private suspend fun searchLiveStreams(query: String): List<SongItem> = withContext(Dispatchers.IO) {
-    val result = mutableListOf<SongItem>()
-    try {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URL("https://de1.api.radio-browser.info/json/stations/search?name=$encoded&limit=25&hidebroken=true&order=clickcount&reverse=true")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10000
-            readTimeout = 10000
-            setRequestProperty("User-Agent", "OmniPlayAI/1.0")
-        }
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
-        val arr = JSONArray(body)
-        for (i in 0 until arr.length()) {
-            val item = arr.getJSONObject(i)
-            val streamUrl = item.optString("url_resolved", "")
-            val name = item.optString("name", "").trim()
-            if (streamUrl.startsWith("https://") && name.isNotEmpty()) {
-                result.add(
-                    SongItem(
-                        id = "live_${item.optString("stationuuid", i.toString())}",
-                        title = name,
-                        artist = item.optString("country", "Nonstop Stream").ifBlank { "Nonstop Stream" },
-                        duration = 0L,
-                        uri = Uri.parse(streamUrl),
-                        isLive = true
-                    )
-                )
-            }
-        }
-    } catch (_: Exception) {
-    }
-    result
-}
-
-private fun loadLocalSongs(context: Context): List<SongItem> {
-    val result = mutableListOf<SongItem>()
-    val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.DURATION
-    )
-    val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
-    try {
-        context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            selection,
-            null,
-            "${MediaStore.Audio.Media.DATE_ADDED} DESC"
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val title = cursor.getString(titleCol) ?: "Unknown Track"
-                val artist = cursor.getString(artistCol) ?: "Unknown Artist"
-                val duration = cursor.getLong(durCol)
-                if (duration > 5000L) {
-                    val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-                    result.add(SongItem("local_$id", title, artist, duration, uri, isLive = false))
-                }
-            }
-        }
-    } catch (_: Exception) {
-    }
-    return result
-}
-
-private fun formatDuration(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val min = totalSec / 60
-    val sec = totalSec % 60
-    return String.format(Locale.US, "%02d:%02d", min, sec)
-}
