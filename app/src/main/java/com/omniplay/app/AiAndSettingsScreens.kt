@@ -22,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -38,11 +37,6 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 
-private val AiBg = Color(0xFF0A0A0F)
-private val AiCard = Color(0xFF181822)
-private val AiPink = Color(0xFFFA2D48)
-private val AiPurple = Color(0xFF7C4DFF)
-
 const val PREFS_NAME = "omniplay_prefs"
 const val KEY_API = "api_key"
 const val KEY_PROVIDER = "api_provider"
@@ -52,7 +46,10 @@ const val KEY_AD_BLOCKER = "ad_blocker_enabled"
 data class ChatMsg(val text: String, val isUser: Boolean)
 
 @Composable
-fun AiScreen(onOpenSettings: () -> Unit) {
+fun AiScreen(
+    glassIntensity: Float = 0.7f,
+    onOpenSettings: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -107,41 +104,40 @@ fun AiScreen(onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(AiPurple.copy(alpha = 0.22f), AiBg, AiBg))
-            )
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(intensity = glassIntensity, cornerRadius = 22.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AiPink, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = GlassPink, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("OmniPlay AI", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("OmniPlay AI", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = {
                 messages.clear()
                 messages.add(ChatMsg("Chat clear ho gayi! Naya sawal pucho.", false))
             }) {
-                Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = Color.Gray)
+                Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = Color(0xFFB8B8CC))
             }
         }
 
         if (apiKey.isBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(AiPink.copy(alpha = 0.18f))
+                    .liquidGlass(intensity = glassIntensity, cornerRadius = 16.dp, tint = GlassPink)
                     .clickable { onOpenSettings() }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Key, contentDescription = null, tint = AiPink)
+                Icon(Icons.Rounded.Key, contentDescription = null, tint = GlassPink)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = "AI start karne ke liye yahan tap karke free API Key save karein →",
@@ -167,12 +163,11 @@ fun AiScreen(onOpenSettings: () -> Unit) {
             quickPrompts.forEach { q ->
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(AiCard)
+                        .liquidGlass(intensity = glassIntensity, cornerRadius = 50.dp)
                         .clickable { sendPrompt(q) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
-                    Text(q, color = Color(0xFFD0D0E0), fontSize = 12.sp)
+                    Text(q, color = Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -192,15 +187,11 @@ fun AiScreen(onOpenSettings: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .widthIn(max = 290.dp)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 18.dp,
-                                    topEnd = 18.dp,
-                                    bottomStart = if (msg.isUser) 18.dp else 4.dp,
-                                    bottomEnd = if (msg.isUser) 4.dp else 18.dp
-                                )
+                            .liquidGlass(
+                                intensity = glassIntensity,
+                                cornerRadius = 20.dp,
+                                tint = if (msg.isUser) GlassPink else Color.White
                             )
-                            .background(if (msg.isUser) AiPink else AiCard)
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Text(text = msg.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
@@ -209,25 +200,29 @@ fun AiScreen(onOpenSettings: () -> Unit) {
             }
             if (isThinking) {
                 item {
-                    Text("OmniPlay AI soch raha hai...", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                    Text("OmniPlay AI soch raha hai...", color = Color(0xFFB0B0C8), fontSize = 12.sp, modifier = Modifier.padding(4.dp))
                 }
             }
         }
 
         Spacer(Modifier.height(8.dp))
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(intensity = glassIntensity, cornerRadius = 22.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Kuch bhi pucho...", color = Color.Gray) },
+                placeholder = { Text("Kuch bhi pucho...", color = Color(0xFFA0A0B8)) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AiPink,
-                    unfocusedBorderColor = Color(0xFF2B2B3A),
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
                 ),
@@ -236,9 +231,9 @@ fun AiScreen(onOpenSettings: () -> Unit) {
             Button(
                 onClick = { sendPrompt(input) },
                 enabled = !isThinking,
-                colors = ButtonDefaults.buttonColors(containerColor = AiPink),
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
+                colors = ButtonDefaults.buttonColors(containerColor = GlassPink),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
             ) {
                 Icon(Icons.Rounded.Send, contentDescription = "Send", tint = Color.White)
             }
@@ -247,7 +242,10 @@ fun AiScreen(onOpenSettings: () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(
+    glassIntensity: Float = 0.7f,
+    onGlassIntensityChange: (Float) -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
@@ -260,21 +258,80 @@ fun SettingsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(AiPink.copy(alpha = 0.16f), AiBg, AiBg))
-            )
             .verticalScroll(rememberScrollState())
-            .padding(18.dp)
+            .padding(16.dp)
     ) {
         Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
+
+        // Liquid Glass Intensity Controller
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlass(intensity = glassIntensity, cornerRadius = 24.dp)
+                .padding(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Liquid Glass Effect", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "${(glassIntensity * 100).toInt()}%",
+                    color = GlassCyan,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Slider se iOS Liquid Glass intensity live kam ya zyada karein.",
+                color = Color(0xFFB0B0C8),
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Slider(
+                value = glassIntensity,
+                onValueChange = { value ->
+                    onGlassIntensityChange(value)
+                    prefs.edit().putFloat(KEY_GLASS_INTENSITY, value).apply()
+                },
+                valueRange = 0f..1f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = GlassCyan,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                )
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(0f to "Off", 0.4f to "Soft", 0.7f to "Medium", 1f to "Max").forEach { (preset, label) ->
+                    val active = kotlin.math.abs(glassIntensity - preset) < 0.08f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) GlassPink else Color.White.copy(alpha = 0.08f))
+                            .clickable {
+                                onGlassIntensityChange(preset)
+                                prefs.edit().putFloat(KEY_GLASS_INTENSITY, preset).apply()
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         // Ad & Tracker Blocker Toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(AiCard)
+                .liquidGlass(intensity = glassIntensity, cornerRadius = 24.dp)
                 .padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -284,7 +341,7 @@ fun SettingsScreen() {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (adBlockerEnabled) "ON • Third-party ads & trackers blocked" else "OFF • Normal browsing mode",
-                    color = Color(0xFFA0A0B2),
+                    color = Color(0xFFB0B0C8),
                     fontSize = 12.sp
                 )
             }
@@ -296,26 +353,25 @@ fun SettingsScreen() {
                 },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = AiPink
+                    checkedTrackColor = GlassPink
                 )
             )
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // Player Mode: YouTube Music vs Offline + Radio
+        // Player Mode
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(AiCard)
+                .liquidGlass(intensity = glassIntensity, cornerRadius = 24.dp)
                 .padding(18.dp)
         ) {
             Text("Music Player Mode", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(
                 "YouTube Music mein 100% full songs chalenge, ya Offline + Live Radio chunein.",
-                color = Color(0xFFA0A0B2),
+                color = Color(0xFFB0B0C8),
                 fontSize = 12.sp
             )
             Spacer(Modifier.height(12.dp))
@@ -330,8 +386,8 @@ fun SettingsScreen() {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) AiPink else Color(0xFF262634))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) GlassPink else Color.White.copy(alpha = 0.08f))
                             .clickable {
                                 musicSource = id
                                 prefs.edit().putString(KEY_MUSIC_SOURCE, id).apply()
@@ -351,8 +407,7 @@ fun SettingsScreen() {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(AiCard)
+                .liquidGlass(intensity = glassIntensity, cornerRadius = 24.dp)
                 .padding(18.dp)
         ) {
             Text("AI Provider Choose Karein", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -364,8 +419,8 @@ fun SettingsScreen() {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) AiPink else Color(0xFF262634))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) GlassPink else Color.White.copy(alpha = 0.08f))
                             .clickable {
                                 provider = id
                                 savedBanner = false
@@ -392,8 +447,8 @@ fun SettingsScreen() {
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AiPink,
-                    unfocusedBorderColor = Color(0xFF2E2E3E),
+                    focusedBorderColor = GlassPink,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
                 ),
@@ -409,7 +464,7 @@ fun SettingsScreen() {
                         .apply()
                     savedBanner = true
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AiPink),
+                colors = ButtonDefaults.buttonColors(containerColor = GlassPink),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -425,6 +480,7 @@ fun SettingsScreen() {
                 }
             }
         }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
