@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,8 +45,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OmniPlayApp() {
     val tabs = listOf(
-        NavTab("Music", Icons.Rounded.MusicNote),
-        NavTab("YT+Apple", Icons.Rounded.PlayCircle),
+        NavTab("Play", Icons.Rounded.MusicNote),
         NavTab("AI", Icons.Rounded.AutoAwesome),
         NavTab("Settings", Icons.Rounded.Settings)
     )
@@ -82,8 +80,7 @@ private fun OmniPlayApp() {
         ) {
             when (selectedIndex) {
                 0 -> MusicScreen()
-                1 -> HubScreen()
-                2 -> AiScreen(onOpenSettings = { selectedIndex = 3 })
+                1 -> AiScreen(onOpenSettings = { selectedIndex = 2 })
                 else -> SettingsScreen()
             }
         }
