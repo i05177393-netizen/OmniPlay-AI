@@ -1,0 +1,439 @@
+package com.omniplay.app
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+
+private val AiBg = Color(0xFF0A0A0F)
+private val AiCard = Color(0xFF181822)
+private val AiPink = Color(0xFFFA2D48)
+private val AiPurple = Color(0xFF7C4DFF)
+
+private const val PREFS_NAME = "omniplay_prefs"
+private const val KEY_API = "api_key"
+private const val KEY_PROVIDER = "api_provider" // "gemini" or "groq"
+
+data class ChatMsg(val text: String, val isUser: Boolean)
+
+@Composable
+fun AiScreen(onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    var apiKey by remember { mutableStateOf(prefs.getString(KEY_API, "") ?: "") }
+    var provider by remember { mutableStateOf(prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini") }
+
+    LaunchedEffect(Unit) {
+        apiKey = prefs.getString(KEY_API, "") ?: ""
+        provider = prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini"
+    }
+
+    var input by remember { mutableStateOf("") }
+    var isThinking by remember { mutableStateOf(false) }
+    val messages = remember {
+        mutableStateListOf(
+            ChatMsg("Hi! Main OmniPlay AI hoon. Mujhse koi bhi song suggest karwao, playlist banwao, ya kuch bhi pucho!", false)
+        )
+    }
+
+    fun sendPrompt(promptText: String) {
+        val clean = promptText.trim()
+        if (clean.isEmpty() || isThinking) return
+        val currentKey = prefs.getString(KEY_API, "")?.trim() ?: ""
+        val currentProvider = prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini"
+        apiKey = currentKey
+        provider = currentProvider
+
+        if (currentKey.isEmpty()) {
+            messages.add(ChatMsg("Pehle Settings tab mein jakar apni free Gemini ya Groq API key save karein.", false))
+            return
+        }
+
+        messages.add(ChatMsg(clean, true))
+        input = ""
+        isThinking = true
+
+        scope.launch {
+            listState.animateScrollToItem(messages.lastIndex)
+            val reply = if (currentProvider == "groq") {
+                callGroqApi(currentKey, clean)
+            } else {
+                callGeminiApi(currentKey, clean)
+            }
+            messages.add(ChatMsg(reply, false))
+            isThinking = false
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(listOf(AiPurple.copy(alpha = 0.22f), AiBg, AiBg))
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AiPink, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("OmniPlay AI", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = {
+                messages.clear()
+                messages.add(ChatMsg("Chat clear ho gayi! Naya sawal pucho.", false))
+            }) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = Color.Gray)
+            }
+        }
+
+        if (apiKey.isBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(AiPink.copy(alpha = 0.18f))
+                    .clickable { onOpenSettings() }
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Key, contentDescription = null, tint = AiPink)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "AI start karne ke liye yahan tap karke free API Key save karein →",
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        // Quick prompt chips
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val quickPrompts = listOf(
+                "Top 5 Hindi Gym Songs",
+                "Late Night Lo-Fi Playlist",
+                "Best Arijit Singh Songs",
+                "Tell me a tech fact"
+            )
+            quickPrompts.forEach { q ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(AiCard)
+                        .clickable { sendPrompt(q) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(q, color = Color(0xFFD0D0E0), fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        LazyColumn(
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            items(messages) { msg ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (msg.isUser) Arrangement.End else Arrangement.Start
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 290.dp)
+                            .clip(
+                                RoundedCornerShape(
+                                    topStart = 18.dp,
+                                    topEnd = 18.dp,
+                                    bottomStart = if (msg.isUser) 18.dp else 4.dp,
+                                    bottomEnd = if (msg.isUser) 4.dp else 18.dp
+                                )
+                            )
+                            .background(if (msg.isUser) AiPink else AiCard)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(text = msg.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
+                    }
+                }
+            }
+            if (isThinking) {
+                item {
+                    Text("OmniPlay AI soch raha hai...", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(4.dp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("Kuch bhi pucho...", color = Color.Gray) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AiPink,
+                    unfocusedBorderColor = Color(0xFF2B2B3A),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = { sendPrompt(input) },
+                enabled = !isThinking,
+                colors = ButtonDefaults.buttonColors(containerColor = AiPink),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
+            ) {
+                Icon(Icons.Rounded.Send, contentDescription = "Send", tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+
+    var provider by remember { mutableStateOf(prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini") }
+    var apiKey by remember { mutableStateOf(prefs.getString(KEY_API, "") ?: "") }
+    var savedBanner by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(listOf(AiPink.copy(alpha = 0.16f), AiBg, AiBg))
+            )
+            .padding(18.dp)
+    ) {
+        Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(AiCard)
+                .padding(18.dp)
+        ) {
+            Text("AI Provider Choose Karein", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf("gemini" to "Gemini (Free)", "groq" to "Groq / Llama").forEach { (id, label) ->
+                    val selected = provider == id
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) AiPink else Color(0xFF262634))
+                            .clickable {
+                                provider = id
+                                savedBanner = false
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text("API Key Paste Karein", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = {
+                    apiKey = it
+                    savedBanner = false
+                },
+                placeholder = { Text("Apni API key yahan paste karein...", color = Color.Gray) },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AiPink,
+                    unfocusedBorderColor = Color(0xFF2E2E3E),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    prefs.edit()
+                        .putString(KEY_PROVIDER, provider)
+                        .putString(KEY_API, apiKey.trim())
+                        .apply()
+                    savedBanner = true
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AiPink),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Save Settings", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+
+            if (savedBanner) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF4CAF50), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Settings save ho gayi! Ab AI tab use karein.", color = Color(0xFF4CAF50), fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(AiCard)
+                .padding(18.dp)
+        ) {
+            Text("OmniPlay AI • v1.0", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "100% Open-Source • Built on Phone via GitHub Actions\nMusic + Live Radio + YT & Apple Hub + AI Chat",
+                color = Color(0xFFA0A0B2),
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+        }
+    }
+}
+
+private suspend fun callGeminiApi(apiKey: String, prompt: String): String = withContext(Dispatchers.IO) {
+    try {
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("Content-Type", "application/json")
+        }
+        val payload = JSONObject().put(
+            "contents",
+            JSONArray().put(
+                JSONObject().put(
+                    "parts",
+                    JSONArray().put(JSONObject().put("text", prompt))
+                )
+            )
+        )
+        OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        val json = JSONObject(body)
+        if (conn.responseCode in 200..299) {
+            json.getJSONArray("candidates")
+                .getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+        } else {
+            val err = json.optJSONObject("error")?.optString("message") ?: "Invalid API key ya network error."
+            "Error: $err"
+        }
+    } catch (e: Exception) {
+        "Network error: ${e.localizedMessage ?: "Internet check karein"}"
+    }
+}
+
+private suspend fun callGroqApi(apiKey: String, prompt: String): String = withContext(Dispatchers.IO) {
+    try {
+        val url = URL("https://api.groq.com/openai/v1/chat/completions")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15000
+            readTimeout = 20000
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer $apiKey")
+        }
+        val payload = JSONObject()
+            .put("model", "llama-3.3-70b-versatile")
+            .put(
+                "messages",
+                JSONArray().put(
+                    JSONObject().put("role", "user").put("content", prompt)
+                )
+            )
+        OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        val json = JSONObject(body)
+        if (conn.responseCode in 200..299) {
+            json.getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+                .getString("content")
+        } else {
+            val err = json.optJSONObject("error")?.optString("message") ?: "Invalid API key ya network error."
+            "Error: $err"
+        }
+    } catch (e: Exception) {
+        "Network error: ${e.localizedMessage ?: "Internet check karein"}"
+    }
+}
