@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OmniPlayApp() {
     val tabs = listOf(
-        NavTab("Music", Icons.Rounded.MusicNote, "Apple Music-style player & offline songs (Phase 2)"),
+        NavTab("Music", Icons.Rounded.MusicNote, "Apple Music-style player"),
         NavTab("Video", Icons.Rounded.PlayCircle, "Ad-free video player & PiP mode (Phase 4)"),
         NavTab("AI", Icons.Rounded.AutoAwesome, "Built-in AI chat & smart playlists (Phase 3)"),
         NavTab("Settings", Icons.Rounded.Settings, "API key, themes & audio quality (Phase 3)")
@@ -80,46 +80,55 @@ private fun OmniPlayApp() {
             }
         }
     ) { innerPadding ->
-        val current = tabs[selectedIndex]
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(AccentPink.copy(alpha = 0.18f), DarkBg, DarkBg)
-                    )
-                )
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(CardBg)
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = current.icon,
-                    contentDescription = current.label,
-                    tint = AccentPink,
-                    modifier = Modifier.size(56.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "OmniPlay AI • ${current.label}",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = current.subtitle,
-                    color = Color(0xFFB0B0C0),
-                    fontSize = 14.sp
-                )
+            if (selectedIndex == 0) {
+                MusicScreen()
+            } else {
+                val current = tabs[selectedIndex]
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(AccentPink.copy(alpha = 0.18f), DarkBg, DarkBg)
+                            )
+                        )
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(CardBg)
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = current.icon,
+                            contentDescription = current.label,
+                            tint = AccentPink,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "OmniPlay AI • ${current.label}",
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = current.subtitle,
+                            color = Color(0xFFB0B0C0),
+                            fontSize = 14.sp
+                        )
+                    }
+                }
             }
         }
     }
