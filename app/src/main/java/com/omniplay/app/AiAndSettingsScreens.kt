@@ -46,7 +46,7 @@ private val AiPurple = Color(0xFF7C4DFF)
 const val PREFS_NAME = "omniplay_prefs"
 const val KEY_API = "api_key"
 const val KEY_PROVIDER = "api_provider"
-const val KEY_MUSIC_SOURCE = "music_source_mode" // "merged", "apple", "youtube"
+const val KEY_MUSIC_SOURCE = "music_source_mode" // "youtube" or "offline"
 
 data class ChatMsg(val text: String, val isUser: Boolean)
 
@@ -250,7 +250,7 @@ fun SettingsScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
-    var musicSource by remember { mutableStateOf(prefs.getString(KEY_MUSIC_SOURCE, "merged") ?: "merged") }
+    var musicSource by remember { mutableStateOf(prefs.getString(KEY_MUSIC_SOURCE, "youtube") ?: "youtube") }
     var provider by remember { mutableStateOf(prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini") }
     var apiKey by remember { mutableStateOf(prefs.getString(KEY_API, "") ?: "") }
     var savedBanner by remember { mutableStateOf(false) }
@@ -267,7 +267,7 @@ fun SettingsScreen() {
         Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
 
-        // Music Source Mode Selector (Merged vs Separate)
+        // Player Mode: YouTube Music vs Offline + Radio
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -275,20 +275,19 @@ fun SettingsScreen() {
                 .background(AiCard)
                 .padding(18.dp)
         ) {
-            Text("Music Mode (Merged / Separate)", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("Music Player Mode", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Merged mein sab ek hi player mein mix hoke chalega. Separate karne ke liye Apple ya YouTube chunein.",
+                "YouTube Music mein 100% full songs chalenge, ya Offline + Live Radio chunein.",
                 color = Color(0xFFA0A0B2),
                 fontSize = 12.sp
             )
             Spacer(Modifier.height(12.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 val options = listOf(
-                    "merged" to "Merged",
-                    "apple" to "Apple Only",
-                    "youtube" to "YT Only"
+                    "youtube" to "YouTube Music",
+                    "offline" to "Offline + Radio"
                 )
                 options.forEach { (id, label) ->
                     val selected = musicSource == id
@@ -304,7 +303,7 @@ fun SettingsScreen() {
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
