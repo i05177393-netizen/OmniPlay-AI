@@ -89,22 +89,22 @@ fun MusicScreen() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun YouTubeMusicPlayer() {
-    var searchText by remember { mutableStateOf("") }
-    var currentUrl by remember { mutableStateOf("https://music.youtube.com") }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MusicBg)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
+        // Compact header (sirf Back aur Reload, koi double search bar nahi)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("OmniPlay Music", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("OmniPlay Music", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row {
                 IconButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -115,37 +115,6 @@ private fun YouTubeMusicPlayer() {
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = searchText,
-                onValueChange = { searchText = it },
-                placeholder = { Text("Search any full song or artist...", color = Color.Gray, fontSize = 13.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MusicPink,
-                    unfocusedBorderColor = Color(0xFF2B2B3A),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                modifier = Modifier.weight(1f)
-            )
-            Button(
-                onClick = {
-                    if (searchText.isNotBlank()) {
-                        val enc = URLEncoder.encode(searchText.trim(), "UTF-8")
-                        currentUrl = "https://music.youtube.com/search?q=$enc"
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = MusicPink),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 15.dp)
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White)
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
@@ -155,20 +124,11 @@ private fun YouTubeMusicPlayer() {
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     webViewClient = WebViewClient()
                     webChromeClient = WebChromeClient()
-                    tag = currentUrl
-                    loadUrl(currentUrl)
+                    loadUrl("https://music.youtube.com")
                     webView = this
                 }
             },
-            update = { view ->
-                if (view.tag != currentUrl) {
-                    view.tag = currentUrl
-                    view.loadUrl(currentUrl)
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp))
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
