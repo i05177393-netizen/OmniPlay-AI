@@ -1,12 +1,17 @@
 package com.omniplay.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,11 +22,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
@@ -40,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -71,6 +76,129 @@ data class SongItem(
 @Composable
 fun MusicScreen() {
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+    val sourceMode = prefs.getString(KEY_MUSIC_SOURCE, "merged") ?: "merged"
+
+    // Agar user ne Settings mein Apple Only ya YT Only choose kiya hai:
+    if (sourceMode == "apple") {
+        SingleWebMusicMode(
+            title = "Apple Music",
+            baseUrl = "https://music.apple.com",
+            searchPrefix = "https://music.apple.com/us/search?term=",
+            accent = MusicPink
+        )
+        return
+    }
+
+    if (sourceMode == "youtube") {
+        SingleWebMusicMode(
+            title = "YouTube Music",
+            baseUrl = "https://music.youtube.com",
+            searchPrefix = "https://music.youtube.com/search?q=",
+            accent = Color(0xFFFF0033)
+        )
+        return
+    }
+
+    // Default: Seamless Merged Feed (Zero separate tabs!)
+    MergedMusicPlayer()
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun SingleWebMusicMode(
+    title: String,
+    baseUrl: String,
+    searchPrefix: String,
+    accent: Color
+) {
+    var searchText by remember { mutableStateOf("") }
+    var currentUrl by remember { mutableStateOf(baseUrl) }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MusicBg)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row {
+                IconButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+                IconButton(onClick = { webView?.reload() }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = Color.White)
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                placeholder = { Text("Search on $title...", color = Color.Gray, fontSize = 13.sp) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = accent,
+                    unfocusedBorderColor = Color(0xFF2B2B3A),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = {
+                    if (searchText.isNotBlank()) {
+                        val enc = URLEncoder.encode(searchText.trim(), "UTF-8")
+                        currentUrl = "$searchPrefix$enc"
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 15.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White)
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    webViewClient = WebViewClient()
+                    webChromeClient = WebChromeClient()
+                    tag = currentUrl
+                    loadUrl(currentUrl)
+                    webView = this
+                }
+            },
+            update = { view ->
+                if (view.tag != currentUrl) {
+                    view.tag = currentUrl
+                    view.loadUrl(currentUrl)
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(16.dp))
+        )
+    }
+}
+
+@Composable
+private fun MergedMusicPlayer() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -85,22 +213,11 @@ fun MusicScreen() {
         )
     }
 
-    // 0 = Online Search, 1 = Live Radio, 2 = Offline
-    var musicTab by remember { mutableIntStateOf(0) }
-
-    var offlineSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
-    var onlineSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
-    var radioStations by remember { mutableStateOf<List<SongItem>>(emptyList()) }
-
     var searchQuery by remember { mutableStateOf("Arijit Singh") }
-    var radioQuery by remember { mutableStateOf("Bollywood") }
-    var offlineQuery by remember { mutableStateOf("") }
-
+    var mergedSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf("") }
 
     var currentSong by remember { mutableStateOf<SongItem?>(null) }
-    var activePlaylist by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var isShuffle by remember { mutableStateOf(false) }
@@ -112,59 +229,57 @@ fun MusicScreen() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
-        if (granted) {
-            offlineSongs = loadLocalSongs(context)
-        }
     }
 
-    fun runOnlineSearch(query: String) {
-        if (query.isBlank()) return
+    fun loadMergedFeed(query: String) {
+        val q = query.trim().ifBlank { "Bollywood" }
         scope.launch {
             isLoading = true
-            statusMessage = ""
-            val results = searchOnlineMusic(query.trim())
-            onlineSongs = results
-            if (results.isEmpty()) statusMessage = "Koi online track nahi mila—internet ya search word check karein."
+            val onlineTracks = searchOnlineTracks(q)
+            val liveStreams = searchLiveStreams(q)
+            val localTracks = if (hasPermission) {
+                loadLocalSongs(context).filter {
+                    q.equals("Arijit Singh", ignoreCase = true) ||
+                        it.title.contains(q, ignoreCase = true) ||
+                        it.artist.contains(q, ignoreCase = true)
+                }
+            } else {
+                emptyList()
+            }
+
+            // Seamlessly interleave all sources into ONE unified feed
+            val combined = mutableListOf<SongItem>()
+            val maxSize = maxOf(onlineTracks.size, liveStreams.size, localTracks.size)
+            for (i in 0 until maxSize) {
+                if (i < onlineTracks.size) combined.add(onlineTracks[i])
+                if (i < liveStreams.size) combined.add(liveStreams[i])
+                if (i < localTracks.size) combined.add(localTracks[i])
+            }
+            mergedSongs = combined
             isLoading = false
         }
     }
 
-    fun runRadioSearch(query: String) {
-        scope.launch {
-            isLoading = true
-            statusMessage = ""
-            val results = searchOnlineRadio(query.trim().ifBlank { "Bollywood" })
-            radioStations = results
-            if (results.isEmpty()) statusMessage = "Koi live radio station nahi mila—phir se try karein."
-            isLoading = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        runOnlineSearch(searchQuery)
-        runRadioSearch(radioQuery)
-        if (hasPermission) {
-            offlineSongs = loadLocalSongs(context)
-        }
+    LaunchedEffect(hasPermission) {
+        loadMergedFeed(searchQuery)
     }
 
     val exoPlayer = remember { ExoPlayer.Builder(context).build() }
 
-    fun playSong(song: SongItem, playlist: List<SongItem>) {
+    fun playSong(song: SongItem) {
         currentSong = song
-        activePlaylist = playlist
         exoPlayer.setMediaItem(MediaItem.fromUri(song.uri))
         exoPlayer.prepare()
         exoPlayer.play()
     }
 
-    val latestPlaylist by rememberUpdatedState(activePlaylist)
+    val latestSongs by rememberUpdatedState(mergedSongs)
     val latestCurrent by rememberUpdatedState(currentSong)
     val latestShuffle by rememberUpdatedState(isShuffle)
     val latestRepeat by rememberUpdatedState(isRepeat)
 
     fun playNext() {
-        val list = latestPlaylist
+        val list = latestSongs
         if (list.isEmpty()) return
         val next = if (latestShuffle) {
             list.random()
@@ -172,15 +287,15 @@ fun MusicScreen() {
             val idx = list.indexOfFirst { it.id == latestCurrent?.id }
             list[(idx + 1) % list.size]
         }
-        playSong(next, list)
+        playSong(next)
     }
 
     fun playPrev() {
-        val list = latestPlaylist
+        val list = latestSongs
         if (list.isEmpty()) return
         val idx = list.indexOfFirst { it.id == latestCurrent?.id }
         val prevIdx = if (idx <= 0) list.lastIndex else idx - 1
-        playSong(list[prevIdx], list)
+        playSong(list[prevIdx])
     }
 
     DisposableEffect(exoPlayer) {
@@ -222,59 +337,58 @@ fun MusicScreen() {
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    listOf(MusicPink.copy(alpha = 0.22f), MusicBg, MusicBg)
-                )
+                Brush.verticalGradient(listOf(MusicPink.copy(alpha = 0.22f), MusicBg, MusicBg))
             )
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        // Header + Mode Switcher Pills
-        Text(
-            text = "OmniPlay Music",
-            color = Color.White,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(10.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val modeLabels = listOf("Online", "Live Radio", "Offline")
-            modeLabels.forEachIndexed { idx, label ->
-                val selected = musicTab == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (selected) MusicPink else MusicCard)
-                        .clickable { musicTab = idx }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) Color.White else Color(0xFFB0B0C0),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+            Text("OmniPlay", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            if (!hasPermission) {
+                TextButton(onClick = { permissionLauncher.launch(audioPermission) }) {
+                    Text("+ Local Songs", color = MusicPink, fontSize = 12.sp)
                 }
             }
         }
 
-        // Now Playing Card
+        // Single Unified Search Bar
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search any song, artist, mood...", color = Color.Gray) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MusicPink,
+                    unfocusedBorderColor = Color(0xFF2B2B3A),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = { loadMergedFeed(searchQuery) },
+                colors = ButtonDefaults.buttonColors(containerColor = MusicPink),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White)
+            }
+        }
+
+        // Unified Now Playing Card
         currentSong?.let { song ->
             Spacer(Modifier.height(10.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF2B1424), Color(0xFF1A1A28))
-                        )
-                    )
+                    .background(Brush.linearGradient(listOf(Color(0xFF2B1424), Color(0xFF1A1A28))))
                     .padding(16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -285,40 +399,18 @@ fun MusicScreen() {
                             .background(MusicPink.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (song.isLive) Icons.Rounded.Radio else Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = MusicPink,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MusicPink, modifier = Modifier.size(28.dp))
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
+                        Text(song.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            text = song.title,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isBuffering) "Buffering online stream..." else song.artist,
+                            text = if (isBuffering) "Loading stream..." else song.artist,
                             color = if (isBuffering) MusicPink else Color(0xFFB8B8C8),
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    if (song.isLive) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MusicPink)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text("LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
                     }
                 }
 
@@ -338,10 +430,7 @@ fun MusicScreen() {
                             inactiveTrackColor = Color.White.copy(alpha = 0.2f)
                         )
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatDuration(currentPosition), color = Color(0xFFA0A0B2), fontSize = 11.sp)
                         Text(formatDuration(totalDuration), color = Color(0xFFA0A0B2), fontSize = 11.sp)
                     }
@@ -364,9 +453,7 @@ fun MusicScreen() {
                             .size(52.dp)
                             .clip(CircleShape)
                             .background(Color.White)
-                            .clickable {
-                                if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
-                            },
+                            .clickable { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -387,226 +474,71 @@ fun MusicScreen() {
         }
 
         Spacer(Modifier.height(10.dp))
-
-        // Tab-specific Search Bar & List
-        when (musicTab) {
-            0 -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search online song / singer...", color = Color.Gray) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MusicPink,
-                            unfocusedBorderColor = Color(0xFF2B2B3A),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = { runOnlineSearch(searchQuery) },
-                        colors = ButtonDefaults.buttonColors(containerColor = MusicPink),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
-                    ) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search", tint = Color.White)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                SongListSection(
-                    songs = onlineSongs,
-                    currentSong = currentSong,
-                    isLoading = isLoading,
-                    emptyText = statusMessage.ifBlank { "Online song search karein aur play karein." },
-                    onSongClick = { playSong(it, onlineSongs) }
-                )
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MusicPink)
             }
-
-            1 -> {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = radioQuery,
-                        onValueChange = { radioQuery = it },
-                        placeholder = { Text("Bollywood, Lo-Fi, Hindi, Pop...", color = Color.Gray) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MusicPink,
-                            unfocusedBorderColor = Color(0xFF2B2B3A),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = { runRadioSearch(radioQuery) },
-                        colors = ButtonDefaults.buttonColors(containerColor = MusicPink),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
-                    ) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search Radio", tint = Color.White)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                SongListSection(
-                    songs = radioStations,
-                    currentSong = currentSong,
-                    isLoading = isLoading,
-                    emptyText = statusMessage.ifBlank { "24/7 Live Radio stations load ho rahe hain..." },
-                    onSongClick = { playSong(it, radioStations) }
-                )
+        } else if (mergedSongs.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Koi song nahi mila—kuch aur search karein.", color = Color.Gray, fontSize = 14.sp)
             }
-
-            else -> {
-                if (!hasPermission) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(mergedSongs) { _, song ->
+                    val active = currentSong?.id == song.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (active) MusicPink.copy(alpha = 0.16f) else MusicCard)
+                            .clickable { playSong(song) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(MusicCard)
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) MusicPink else Color(0xFF262634)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MusicPink, modifier = Modifier.size(48.dp))
-                            Spacer(Modifier.height(10.dp))
-                            Text("Offline Songs Access", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(8.dp))
-                            Button(
-                                onClick = { permissionLauncher.launch(audioPermission) },
-                                colors = ButtonDefaults.buttonColors(containerColor = MusicPink)
-                            ) {
-                                Text("Allow Music Access", color = Color.White)
-                            }
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                         }
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = offlineQuery,
-                            onValueChange = { offlineQuery = it },
-                            placeholder = { Text("Filter phone songs...", color = Color.Gray) },
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = Color.Gray) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MusicPink,
-                                unfocusedBorderColor = Color(0xFF2B2B3A),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = song.title,
+                                color = if (active) MusicPink else Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = song.artist,
+                                color = Color(0xFF9E9EB0),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (song.isLive) "LIVE" else formatDuration(song.duration),
+                            color = if (song.isLive) MusicPink else Color(0xFF8E8EA0),
+                            fontSize = 11.sp
                         )
-                        IconButton(onClick = { offlineSongs = loadLocalSongs(context) }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = Color.White)
-                        }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    val filtered = remember(offlineSongs, offlineQuery) {
-                        if (offlineQuery.isBlank()) offlineSongs
-                        else offlineSongs.filter {
-                            it.title.contains(offlineQuery, ignoreCase = true) ||
-                                it.artist.contains(offlineQuery, ignoreCase = true)
-                        }
-                    }
-                    SongListSection(
-                        songs = filtered,
-                        currentSong = currentSong,
-                        isLoading = false,
-                        emptyText = "Phone mein koi offline MP3 song nahi mila.",
-                        onSongClick = { playSong(it, filtered) }
-                    )
                 }
             }
         }
     }
 }
 
-@Composable
-private fun SongListSection(
-    songs: List<SongItem>,
-    currentSong: SongItem?,
-    isLoading: Boolean,
-    emptyText: String,
-    onSongClick: (SongItem) -> Unit
-) {
-    if (isLoading) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = MusicPink)
-        }
-        return
-    }
-    if (songs.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(text = emptyText, color = Color.Gray, fontSize = 14.sp)
-        }
-        return
-    }
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        itemsIndexed(songs) { _, song ->
-            val active = currentSong?.id == song.id
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (active) MusicPink.copy(alpha = 0.16f) else MusicCard)
-                    .clickable { onSongClick(song) }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) MusicPink else Color(0xFF262634)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (song.isLive) Icons.Rounded.Radio else Icons.Rounded.Public,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        color = if (active) MusicPink else Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = song.artist,
-                        color = Color(0xFF9E9EB0),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    text = if (song.isLive) "LIVE" else formatDuration(song.duration),
-                    color = if (song.isLive) MusicPink else Color(0xFF8E8EA0),
-                    fontSize = 11.sp,
-                    fontWeight = if (song.isLive) FontWeight.Bold else FontWeight.Normal
-                )
-            }
-        }
-    }
-}
-
-private suspend fun searchOnlineMusic(query: String): List<SongItem> = withContext(Dispatchers.IO) {
+private suspend fun searchOnlineTracks(query: String): List<SongItem> = withContext(Dispatchers.IO) {
     val result = mutableListOf<SongItem>()
     try {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URL("https://itunes.apple.com/search?term=$encoded&media=music&limit=25")
+        val url = URL("https://itunes.apple.com/search?term=$encoded&media=music&limit=20")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
@@ -614,15 +546,14 @@ private suspend fun searchOnlineMusic(query: String): List<SongItem> = withConte
             setRequestProperty("User-Agent", "OmniPlayAI/1.0")
         }
         val body = conn.inputStream.bufferedReader().use { it.readText() }
-        val json = JSONObject(body)
-        val arr = json.optJSONArray("results") ?: JSONArray()
+        val arr = JSONObject(body).optJSONArray("results") ?: JSONArray()
         for (i in 0 until arr.length()) {
             val item = arr.getJSONObject(i)
             val preview = item.optString("previewUrl", "")
             if (preview.startsWith("https://")) {
                 result.add(
                     SongItem(
-                        id = "itunes_${item.optLong("trackId", i.toLong())}",
+                        id = "track_${item.optLong("trackId", i.toLong())}",
                         title = item.optString("trackName", "Unknown Track"),
                         artist = item.optString("artistName", "Unknown Artist"),
                         duration = item.optLong("trackTimeMillis", 30000L).coerceAtMost(30000L),
@@ -637,11 +568,11 @@ private suspend fun searchOnlineMusic(query: String): List<SongItem> = withConte
     result
 }
 
-private suspend fun searchOnlineRadio(query: String): List<SongItem> = withContext(Dispatchers.IO) {
+private suspend fun searchLiveStreams(query: String): List<SongItem> = withContext(Dispatchers.IO) {
     val result = mutableListOf<SongItem>()
     try {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URL("https://de1.api.radio-browser.info/json/stations/search?name=$encoded&limit=25&hidebroken=true&order=clickcount&reverse=true")
+        val url = URL("https://de1.api.radio-browser.info/json/stations/search?name=$encoded&limit=10&hidebroken=true&order=clickcount&reverse=true")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
@@ -655,12 +586,11 @@ private suspend fun searchOnlineRadio(query: String): List<SongItem> = withConte
             val streamUrl = item.optString("url_resolved", "")
             val name = item.optString("name", "").trim()
             if (streamUrl.startsWith("https://") && name.isNotEmpty()) {
-                val country = item.optString("country", "Online Radio")
                 result.add(
                     SongItem(
-                        id = "radio_${item.optString("stationuuid", i.toString())}",
+                        id = "live_${item.optString("stationuuid", i.toString())}",
                         title = name,
-                        artist = country.ifBlank { "Live Music Stream" },
+                        artist = item.optString("country", "Nonstop Stream").ifBlank { "Nonstop Stream" },
                         duration = 0L,
                         uri = Uri.parse(streamUrl),
                         isLive = true
