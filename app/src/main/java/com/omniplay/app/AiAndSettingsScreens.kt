@@ -47,6 +47,7 @@ const val PREFS_NAME = "omniplay_prefs"
 const val KEY_API = "api_key"
 const val KEY_PROVIDER = "api_provider"
 const val KEY_MUSIC_SOURCE = "music_source_mode" // "youtube" or "offline"
+const val KEY_AD_BLOCKER = "ad_blocker_enabled"
 
 data class ChatMsg(val text: String, val isUser: Boolean)
 
@@ -251,6 +252,7 @@ fun SettingsScreen() {
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
     var musicSource by remember { mutableStateOf(prefs.getString(KEY_MUSIC_SOURCE, "youtube") ?: "youtube") }
+    var adBlockerEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_AD_BLOCKER, true)) }
     var provider by remember { mutableStateOf(prefs.getString(KEY_PROVIDER, "gemini") ?: "gemini") }
     var apiKey by remember { mutableStateOf(prefs.getString(KEY_API, "") ?: "") }
     var savedBanner by remember { mutableStateOf(false) }
@@ -266,6 +268,40 @@ fun SettingsScreen() {
     ) {
         Text("Settings", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
+
+        // Ad & Tracker Blocker Toggle
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(AiCard)
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Ad & Tracker Blocker", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (adBlockerEnabled) "ON • Third-party ads & trackers blocked" else "OFF • Normal browsing mode",
+                    color = Color(0xFFA0A0B2),
+                    fontSize = 12.sp
+                )
+            }
+            Switch(
+                checked = adBlockerEnabled,
+                onCheckedChange = { enabled ->
+                    adBlockerEnabled = enabled
+                    prefs.edit().putBoolean(KEY_AD_BLOCKER, enabled).apply()
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = AiPink
+                )
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         // Player Mode: YouTube Music vs Offline + Radio
         Column(
@@ -309,7 +345,7 @@ fun SettingsScreen() {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // AI Provider Settings
         Column(
