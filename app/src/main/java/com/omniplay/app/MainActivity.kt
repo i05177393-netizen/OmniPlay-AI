@@ -1,5 +1,6 @@
 package com.omniplay.app
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,18 +12,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.sp
-
-private val DarkBg = Color(0xFF0A0A0F)
-private val CardBg = Color(0xFF181822)
-private val AccentPink = Color(0xFFFA2D48)
-
-private data class NavTab(val label: String, val icon: ImageVector)
+import androidx.compose.ui.platform.LocalContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,9 +27,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = AccentPink,
-                    background = DarkBg,
-                    surface = CardBg
+                    primary = GlassPink,
+                    background = GlassDeepBg,
+                    surface = Color(0xFF161626)
                 )
             ) {
                 OmniPlayApp()
@@ -44,44 +40,51 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun OmniPlayApp() {
-    val tabs = listOf(
-        NavTab("Play", Icons.Rounded.MusicNote),
-        NavTab("AI", Icons.Rounded.AutoAwesome),
-        NavTab("Settings", Icons.Rounded.Settings)
-    )
-    var selectedIndex by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
-    Scaffold(
-        containerColor = DarkBg,
-        bottomBar = {
-            NavigationBar(containerColor = Color(0xFF12121A)) {
-                tabs.forEachIndexed { index, tab ->
-                    NavigationBarItem(
-                        selected = selectedIndex == index,
-                        onClick = { selectedIndex = index },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = AccentPink,
-                            selectedTextColor = AccentPink,
-                            unselectedIconColor = Color.Gray,
-                            unselectedTextColor = Color.Gray,
-                            indicatorColor = AccentPink.copy(alpha = 0.15f)
-                        )
+    var selectedIndex by remember { mutableIntStateOf(0) }
+    var glassIntensity by remember {
+        mutableFloatStateOf(prefs.getFloat(KEY_GLASS_INTENSITY, 0.7f))
+    }
+
+    val tabs = listOf(
+        GlassNavItem("Play", Icons.Rounded.MusicNote),
+        GlassNavItem("AI", Icons.Rounded.AutoAwesome),
+        GlassNavItem("Settings", Icons.Rounded.Settings)
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Live Liquid Orbs Glow Behind Entire App
+        LiquidBackdrop(intensity = glassIntensity)
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                LiquidGlassTabBar(
+                    items = tabs,
+                    selectedIndex = selectedIndex,
+                    intensity = glassIntensity,
+                    onSelect = { selectedIndex = it }
+                )
+            }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                when (selectedIndex) {
+                    0 -> MusicScreen()
+                    1 -> AiScreen(
+                        glassIntensity = glassIntensity,
+                        onOpenSettings = { selectedIndex = 2 }
+                    )
+                    else -> SettingsScreen(
+                        glassIntensity = glassIntensity,
+                        onGlassIntensityChange = { glassIntensity = it }
                     )
                 }
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (selectedIndex) {
-                0 -> MusicScreen()
-                1 -> AiScreen(onOpenSettings = { selectedIndex = 2 })
-                else -> SettingsScreen()
             }
         }
     }
