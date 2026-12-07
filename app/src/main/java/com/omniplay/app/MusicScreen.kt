@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Search
@@ -54,7 +55,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -77,43 +77,20 @@ data class SongItem(
 fun MusicScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
-    val sourceMode = prefs.getString(KEY_MUSIC_SOURCE, "merged") ?: "merged"
+    val sourceMode = prefs.getString(KEY_MUSIC_SOURCE, "youtube") ?: "youtube"
 
-    // Agar user ne Settings mein Apple Only ya YT Only choose kiya hai:
-    if (sourceMode == "apple") {
-        SingleWebMusicMode(
-            title = "Apple Music",
-            baseUrl = "https://music.apple.com",
-            searchPrefix = "https://music.apple.com/us/search?term=",
-            accent = MusicPink
-        )
-        return
+    if (sourceMode == "offline") {
+        OfflineAndRadioPlayer()
+    } else {
+        YouTubeMusicPlayer()
     }
-
-    if (sourceMode == "youtube") {
-        SingleWebMusicMode(
-            title = "YouTube Music",
-            baseUrl = "https://music.youtube.com",
-            searchPrefix = "https://music.youtube.com/search?q=",
-            accent = Color(0xFFFF0033)
-        )
-        return
-    }
-
-    // Default: Seamless Merged Feed (Zero separate tabs!)
-    MergedMusicPlayer()
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SingleWebMusicMode(
-    title: String,
-    baseUrl: String,
-    searchPrefix: String,
-    accent: Color
-) {
+private fun YouTubeMusicPlayer() {
     var searchText by remember { mutableStateOf("") }
-    var currentUrl by remember { mutableStateOf(baseUrl) }
+    var currentUrl by remember { mutableStateOf("https://music.youtube.com") }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     Column(
@@ -127,7 +104,7 @@ private fun SingleWebMusicMode(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("OmniPlay Music", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Row {
                 IconButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -142,11 +119,11 @@ private fun SingleWebMusicMode(
             OutlinedTextField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                placeholder = { Text("Search on $title...", color = Color.Gray, fontSize = 13.sp) },
+                placeholder = { Text("Search any full song or artist...", color = Color.Gray, fontSize = 13.sp) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = accent,
+                    focusedBorderColor = MusicPink,
                     unfocusedBorderColor = Color(0xFF2B2B3A),
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White
@@ -157,10 +134,10 @@ private fun SingleWebMusicMode(
                 onClick = {
                     if (searchText.isNotBlank()) {
                         val enc = URLEncoder.encode(searchText.trim(), "UTF-8")
-                        currentUrl = "$searchPrefix$enc"
+                        currentUrl = "https://music.youtube.com/search?q=$enc"
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                colors = ButtonDefaults.buttonColors(containerColor = MusicPink),
                 shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 15.dp)
             ) {
@@ -197,7 +174,7 @@ private fun SingleWebMusicMode(
 }
 
 @Composable
-private fun MergedMusicPlayer() {
+private fun OfflineAndRadioPlayer() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -213,8 +190,8 @@ private fun MergedMusicPlayer() {
         )
     }
 
-    var searchQuery by remember { mutableStateOf("Arijit Singh") }
-    var mergedSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    var searchQuery by remember { mutableStateOf("Bollywood") }
+    var songs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
 
     var currentSong by remember { mutableStateOf<SongItem?>(null) }
@@ -231,37 +208,19 @@ private fun MergedMusicPlayer() {
         hasPermission = granted
     }
 
-    fun loadMergedFeed(query: String) {
+    fun loadTracks(query: String) {
         val q = query.trim().ifBlank { "Bollywood" }
         scope.launch {
             isLoading = true
-            val onlineTracks = searchOnlineTracks(q)
             val liveStreams = searchLiveStreams(q)
-            val localTracks = if (hasPermission) {
-                loadLocalSongs(context).filter {
-                    q.equals("Arijit Singh", ignoreCase = true) ||
-                        it.title.contains(q, ignoreCase = true) ||
-                        it.artist.contains(q, ignoreCase = true)
-                }
-            } else {
-                emptyList()
-            }
-
-            // Seamlessly interleave all sources into ONE unified feed
-            val combined = mutableListOf<SongItem>()
-            val maxSize = maxOf(onlineTracks.size, liveStreams.size, localTracks.size)
-            for (i in 0 until maxSize) {
-                if (i < onlineTracks.size) combined.add(onlineTracks[i])
-                if (i < liveStreams.size) combined.add(liveStreams[i])
-                if (i < localTracks.size) combined.add(localTracks[i])
-            }
-            mergedSongs = combined
+            val localTracks = if (hasPermission) loadLocalSongs(context) else emptyList()
+            songs = localTracks + liveStreams
             isLoading = false
         }
     }
 
     LaunchedEffect(hasPermission) {
-        loadMergedFeed(searchQuery)
+        loadTracks(searchQuery)
     }
 
     val exoPlayer = remember { ExoPlayer.Builder(context).build() }
@@ -273,7 +232,7 @@ private fun MergedMusicPlayer() {
         exoPlayer.play()
     }
 
-    val latestSongs by rememberUpdatedState(mergedSongs)
+    val latestSongs by rememberUpdatedState(songs)
     val latestCurrent by rememberUpdatedState(currentSong)
     val latestShuffle by rememberUpdatedState(isShuffle)
     val latestRepeat by rememberUpdatedState(isRepeat)
@@ -346,21 +305,20 @@ private fun MergedMusicPlayer() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("OmniPlay", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Offline & Live Radio", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             if (!hasPermission) {
                 TextButton(onClick = { permissionLauncher.launch(audioPermission) }) {
-                    Text("+ Local Songs", color = MusicPink, fontSize = 12.sp)
+                    Text("+ Phone Songs", color = MusicPink, fontSize = 12.sp)
                 }
             }
         }
 
-        // Single Unified Search Bar
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search any song, artist, mood...", color = Color.Gray) },
+                placeholder = { Text("Search Live Radio (Hindi, Lo-Fi, Pop)...", color = Color.Gray) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -372,7 +330,7 @@ private fun MergedMusicPlayer() {
                 modifier = Modifier.weight(1f)
             )
             Button(
-                onClick = { loadMergedFeed(searchQuery) },
+                onClick = { loadTracks(searchQuery) },
                 colors = ButtonDefaults.buttonColors(containerColor = MusicPink),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp)
@@ -381,7 +339,6 @@ private fun MergedMusicPlayer() {
             }
         }
 
-        // Unified Now Playing Card
         currentSong?.let { song ->
             Spacer(Modifier.height(10.dp))
             Column(
@@ -399,7 +356,12 @@ private fun MergedMusicPlayer() {
                             .background(MusicPink.copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MusicPink, modifier = Modifier.size(28.dp))
+                        Icon(
+                            imageVector = if (song.isLive) Icons.Rounded.Radio else Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MusicPink,
+                            modifier = Modifier.size(28.dp)
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -478,13 +440,13 @@ private fun MergedMusicPlayer() {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = MusicPink)
             }
-        } else if (mergedSongs.isEmpty()) {
+        } else if (songs.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Koi song nahi mila—kuch aur search karein.", color = Color.Gray, fontSize = 14.sp)
+                Text("Koi track nahi mila—search karein ya Phone Songs allow karein.", color = Color.Gray, fontSize = 14.sp)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-                itemsIndexed(mergedSongs) { _, song ->
+                itemsIndexed(songs) { _, song ->
                     val active = currentSong?.id == song.id
                     Row(
                         modifier = Modifier
@@ -502,7 +464,12 @@ private fun MergedMusicPlayer() {
                                 .background(if (active) MusicPink else Color(0xFF262634)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Icon(
+                                imageVector = if (song.isLive) Icons.Rounded.Radio else Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -534,45 +501,11 @@ private fun MergedMusicPlayer() {
     }
 }
 
-private suspend fun searchOnlineTracks(query: String): List<SongItem> = withContext(Dispatchers.IO) {
-    val result = mutableListOf<SongItem>()
-    try {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URL("https://itunes.apple.com/search?term=$encoded&media=music&limit=20")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10000
-            readTimeout = 10000
-            setRequestProperty("User-Agent", "OmniPlayAI/1.0")
-        }
-        val body = conn.inputStream.bufferedReader().use { it.readText() }
-        val arr = JSONObject(body).optJSONArray("results") ?: JSONArray()
-        for (i in 0 until arr.length()) {
-            val item = arr.getJSONObject(i)
-            val preview = item.optString("previewUrl", "")
-            if (preview.startsWith("https://")) {
-                result.add(
-                    SongItem(
-                        id = "track_${item.optLong("trackId", i.toLong())}",
-                        title = item.optString("trackName", "Unknown Track"),
-                        artist = item.optString("artistName", "Unknown Artist"),
-                        duration = item.optLong("trackTimeMillis", 30000L).coerceAtMost(30000L),
-                        uri = Uri.parse(preview),
-                        isLive = false
-                    )
-                )
-            }
-        }
-    } catch (_: Exception) {
-    }
-    result
-}
-
 private suspend fun searchLiveStreams(query: String): List<SongItem> = withContext(Dispatchers.IO) {
     val result = mutableListOf<SongItem>()
     try {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URL("https://de1.api.radio-browser.info/json/stations/search?name=$encoded&limit=10&hidebroken=true&order=clickcount&reverse=true")
+        val url = URL("https://de1.api.radio-browser.info/json/stations/search?name=$encoded&limit=25&hidebroken=true&order=clickcount&reverse=true")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10000
